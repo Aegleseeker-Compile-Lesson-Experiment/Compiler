@@ -1,6 +1,6 @@
 #include "sementiser.h"
 
-std::vector<std::pair<int, std::string>> Sementiser::check_error(bool gen_code) {
+std::vector<std::pair<int, std::string>> Sementiser::check_error(bool gen_code, bool optimize) {
     auto root = Global::ASTRoot;
     rootBlock = Block{{}, 0, nullptr};
     functions.push_back(Func{FuncType::INT, "getint", {}});
@@ -15,11 +15,13 @@ std::vector<std::pair<int, std::string>> Sementiser::check_error(bool gen_code) 
     // std::ofstream cg_file("test.s");
     // cg_file << cg.generate(functions_ir);
     // cg_file.close();
-    for (auto& ir_fn : functions_ir) {
-        eliminate_tail_recursion(ir_fn);
-        optimize_ir(ir_fn.insts);
+    if (optimize) {
+        for (auto& ir_fn : functions_ir) {
+            eliminate_tail_recursion(ir_fn);
+            optimize_ir(ir_fn.insts);
+        }
+        inline_functions(functions_ir);
     }
-    inline_functions(functions_ir);
     std::vector<IRUnit> units;
     for (auto& ir_fn : functions_ir) {
         ir.blocks.clear();
@@ -28,17 +30,22 @@ std::vector<std::pair<int, std::string>> Sementiser::check_error(bool gen_code) 
         ir.cur_block = 0;
         ir.construct_blocks(ir_fn);
         auto idom = ir.mem2reg();
-        run_cse(ir.blocks, idom);
-        run_linear_combine(ir.blocks, idom, ir.ssa_id);
-        run_licm(ir.blocks, idom);
-        reassociate_loop_adds(ir.blocks, idom);
-        run_licm(ir.blocks, idom);
-        run_ivsr(ir.blocks, idom, ir.ssa_id);
-        run_licm(ir.blocks, idom);
-        run_cse(ir.blocks, idom);
+        if (optimize) {
+            run_cse(ir.blocks, idom);
+            run_linear_combine(ir.blocks, idom, ir.ssa_id);
+            run_licm(ir.blocks, idom);
+            reassociate_loop_adds(ir.blocks, idom);
+            run_licm(ir.blocks, idom);
+            run_ivsr(ir.blocks, idom, ir.ssa_id);
+            run_licm(ir.blocks, idom);
+            run_cse(ir.blocks, idom);
+        }
         units.push_back({&ir_fn, std::move(ir.blocks), std::move(idom), {}});
     }
-    analyze_interprocedural_non_negative(units);
+    if (optimize) {
+        analyze_interprocedural_non_negative(units);
+    }
+    cg.optimize = optimize;
     for (auto& unit : units) {
         ir.blocks = std::move(unit.blocks);
         ir.ssa_id = 0;

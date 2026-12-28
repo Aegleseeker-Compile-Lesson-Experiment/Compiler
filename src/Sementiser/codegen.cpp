@@ -16,7 +16,9 @@ std::string CodeGen::generate() {
     asm_out << "  call main\n";
     asm_out << "  li a7, 93\n";
     asm_out << "  ecall\n";
-    optimize_cg(insts);
+    if (optimize) {
+        optimize_cg(insts);
+    }
     serialize_asm();
     return asm_out.str();
 }
@@ -317,7 +319,7 @@ void CodeGen::gen_func(const std::vector<IRBlock>& blocks, const IRFunc& func) {
         }
         for (size_t i = 0; i < block.insts.size(); ++i) {
             const auto& inst = block.insts[i];
-            if (i + 1 < block.insts.size() && is_icmp(inst.op) &&
+            if (optimize && i + 1 < block.insts.size() && is_icmp(inst.op) &&
                 block.insts[i + 1].op == IROp::BR_COND &&
                 block.insts[i + 1].src1 == inst.dst && vreg_uses[inst.dst] == 1) {
                     const auto& br = block.insts[i + 1];
@@ -366,7 +368,7 @@ void CodeGen::gen_func(const std::vector<IRBlock>& blocks, const IRFunc& func) {
                 case IROp::ADD: {
                     bool c1 = !inst.src1.empty() && inst.src1[0] != '%';
                     bool c2 = !inst.src2.empty() && inst.src2[0] != '%';
-                    if (c2 || c1) {
+                    if (optimize && (c2 || c1)) {
                         const std::string& var_op = c2 ? inst.src1 : inst.src2;
                         int64_t imm = std::stoll(c2 ? inst.src2 : inst.src1);
                         if (imm >= -2048 && imm <= 2047) {
@@ -386,7 +388,7 @@ void CodeGen::gen_func(const std::vector<IRBlock>& blocks, const IRFunc& func) {
                 }
                 case IROp::SUB: {
                     bool c2 = !inst.src2.empty() && inst.src2[0] != '%';
-                    if (c2) {
+                    if (optimize && c2) {
                         int64_t imm = std::stoll(inst.src2);
                         if (imm >= -2047 && imm <= 2048) {
                             std::string r1 = use_operand(inst.src1, "t5");
@@ -406,14 +408,14 @@ void CodeGen::gen_func(const std::vector<IRBlock>& blocks, const IRFunc& func) {
                 case IROp::MUL: {
                     bool c1 = !inst.src1.empty() && inst.src1[0] != '%';
                     bool c2 = !inst.src2.empty() && inst.src2[0] != '%';
-                    if (c1 && c2) {
+                    if (optimize && c1 && c2) {
                         int32_t prod = static_cast<int32_t>(std::stoll(inst.src1) * std::stoll(inst.src2));
                         std::string rd = def_operand(inst.dst, "t5");
                         insts.push_back({"li", rd, "", "", prod, ""});
                         commit_dst(inst.dst, "t5");
-                    } else if (c2) {
+                    } else if (optimize && c2) {
                         gen_mul(inst.dst, inst.src1, std::stoi(inst.src2));
-                    } else if (c1) {
+                    } else if (optimize && c1) {
                         gen_mul(inst.dst, inst.src2, std::stoi(inst.src1));
                     } else {
                         std::string r1 = use_operand(inst.src1, "t5");
@@ -429,7 +431,7 @@ void CodeGen::gen_func(const std::vector<IRBlock>& blocks, const IRFunc& func) {
                     bool is_div = (inst.op == IROp::SDIV);
                     bool c1 = !inst.src1.empty() && inst.src1[0] != '%';
                     bool c2 = !inst.src2.empty() && inst.src2[0] != '%';
-                    if (c1 && c2) {
+                    if (optimize && c1 && c2) {
                         int32_t a = static_cast<int32_t>(std::stoll(inst.src1));
                         int32_t b = static_cast<int32_t>(std::stoll(inst.src2));
                         if (b != 0 && !(a == ~(1 << 31) && b == -1)) {
@@ -440,12 +442,12 @@ void CodeGen::gen_func(const std::vector<IRBlock>& blocks, const IRFunc& func) {
                             break;
                         }
                     }
-                    if (c2) {
+                    if (optimize && c2) {
                         int val = static_cast<int>(std::stoll(inst.src2));
                         bool is_non_neg = non_neg_regs.count(inst.src1) > 0;
                         if (is_div) gen_div(inst.dst, inst.src1, val, true, is_non_neg);
                         else gen_rem(inst.dst, inst.src1, val, true, is_non_neg);
-                    } else if (c1) {
+                    } else if (optimize && c1) {
                         int val = static_cast<int>(std::stoll(inst.src1));
                         if (is_div) gen_div(inst.dst, inst.src2, val, false, false);
                         else gen_rem(inst.dst, inst.src2, val, false, false);

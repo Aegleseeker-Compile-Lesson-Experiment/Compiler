@@ -33,6 +33,7 @@ private:
 public:
     RegAllocResult alloc;
     std::unordered_set<std::string> non_neg_regs;
+    bool optimize = true;
 
     void linear_scan_allocate(std::vector<LiveInterval>& intervals);
     void gen_func(const std::vector<IRBlock>& blocks, const IRFunc& func);

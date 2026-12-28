@@ -7,7 +7,7 @@
 
 int main(int argc, char *argv[]) {
     if (argc != 2 && argc != 3) {
-        std::printf("Usage: %s -token/-ast\n", argv[0]);
+        std::printf("Usage: %s -token/-ast/-asm/-asm -opt\n", argv[0]);
         return 1;
     }
     if (std::string(argv[1]) == "-token") {
@@ -37,7 +37,7 @@ int main(int argc, char *argv[]) {
         int res = A.lalr1_analyse();
         if (res == -1) {
             Sementiser S;
-            auto msg = S.check_error(false);
+            auto msg = S.check_error(false, false);
             if (msg.empty()) {
                 puts("accept");
             } else {
@@ -63,7 +63,7 @@ int main(int argc, char *argv[]) {
         int res = A.lalr1_analyse();
         if (res == -1) {
             Sementiser S;
-            auto _ = S.check_error(true);
+            auto _ = S.check_error(true, argc == 3 && std::string(argv[2]) == "-opt");
         } else {
             /* Similarly */
         }
